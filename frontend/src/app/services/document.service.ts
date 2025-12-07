@@ -80,8 +80,11 @@ export class DocumentService {
     return this.http.post(`${this.apiUrl}/documents/${id}/version`, formData);
   }
 
-  updatePermissions(id: string, view: string[], edit: string[]): Observable<any> {
-    return this.http.put(`${this.apiUrl}/documents/${id}/permissions`, { view, edit });
+  updatePermissions(id: string, viewEmails: string[], editEmails: string[]): Observable<any> {
+    return this.http.put(`${this.apiUrl}/documents/${id}/permissions`, { 
+      viewEmails, 
+      editEmails 
+    });
   }
 
   deleteDocument(id: string): Observable<any> {

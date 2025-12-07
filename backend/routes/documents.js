@@ -182,40 +182,72 @@ router.post('/', protect, upload.single('file'), async (req, res) => {
 // @access  Private
 router.get('/', protect, async (req, res) => {
   try {
-    console.log('GET /api/documents - User:', req.user._id);
+    const userId = req.user._id;
+    console.log('GET /api/documents - User ID:', userId);
+    console.log('User ID type:', typeof userId, userId.constructor.name);
+    
     const { search, tag, category } = req.query;
-    let query = {};
-
-    // Build query based on permissions
-    query.$or = [
-      { createdBy: req.user._id },
-      { 'permissions.view': req.user._id },
-      { 'permissions.edit': req.user._id }
+    
+    // Build base permission query - user can see documents they created OR have permissions for
+    // MongoDB automatically matches ObjectIds in arrays, but we'll be explicit
+    const permissionConditions = [
+      { createdBy: userId },
+      { 'permissions.view': userId },
+      { 'permissions.edit': userId }
     ];
+
+    // Build the main query
+    let query = {
+      $or: permissionConditions
+    };
+
+    // Build additional filters array
+    const additionalFilters = [];
 
     // Add search filter
     if (search) {
-      query.$and = [
-        { $text: { $search: search } }
-      ];
+      additionalFilters.push({ $text: { $search: search } });
     }
 
     // Add tag filter
     if (tag) {
-      query.tags = tag;
+      additionalFilters.push({ tags: tag });
     }
 
     // Add category filter
     if (category) {
-      query.category = category;
+      additionalFilters.push({ category: category });
     }
+
+    // Combine all filters
+    if (additionalFilters.length > 0) {
+      query.$and = [
+        { $or: permissionConditions },
+        ...additionalFilters
+      ];
+      // Remove the standalone $or since we're using it in $and
+      delete query.$or;
+    }
+
+    console.log('MongoDB Query:', JSON.stringify(query, null, 2));
+
+    // First, let's also check what documents exist and their permissions
+    const allDocs = await Document.find({}).select('_id title createdBy permissions.view permissions.edit');
+    console.log(`Total documents in DB: ${allDocs.length}`);
+    allDocs.forEach(doc => {
+      const viewPerms = doc.permissions.view.map(p => p.toString());
+      const editPerms = doc.permissions.edit.map(p => p.toString());
+      console.log(`Doc ${doc._id}: createdBy=${doc.createdBy.toString()}, view=[${viewPerms.join(',')}], edit=[${editPerms.join(',')}]`);
+    });
 
     const documents = await Document.find(query)
       .populate('createdBy', 'name email')
+      .populate('permissions.view', 'name email')
+      .populate('permissions.edit', 'name email')
       .populate('versions.uploadedBy', 'name email')
       .sort({ updatedAt: -1 });
 
-    console.log(`Found ${documents.length} documents for user ${req.user._id}`);
+    console.log(`Found ${documents.length} documents for user ${userId}`);
 
     res.json({
       success: true,
@@ -240,37 +272,83 @@ router.get('/:id', protect, async (req, res) => {
       return res.status(404).json({ message: 'Document not found' });
     }
 
-    // Get user ID as string for comparison
+    // Get user ID - handle both ObjectId and string
     const userId = req.user._id.toString();
+    const userIdObj = req.user._id;
     const creatorId = document.createdBy.toString();
 
     // Debug logging
-    console.log('=== Permission Check ===');
+    console.log('=== Permission Check for Document Detail ===');
     console.log('Document ID:', req.params.id);
-    console.log('Current user ID:', userId);
+    console.log('Document Title:', document.title);
+    console.log('Current user ID (string):', userId);
+    console.log('Current user ID (ObjectId):', userIdObj);
     console.log('Document creator ID:', creatorId);
     console.log('Is creator?', userId === creatorId);
-    console.log('Permissions view:', document.permissions.view);
-    console.log('Permissions edit:', document.permissions.edit);
+    
+    // Log permission arrays in detail
+    const viewPerms = (document.permissions.view || []).map(p => p.toString());
+    const editPerms = (document.permissions.edit || []).map(p => p.toString());
+    console.log('View permissions (as strings):', viewPerms);
+    console.log('Edit permissions (as strings):', editPerms);
+    console.log('View permissions (raw):', document.permissions.view);
+    console.log('Edit permissions (raw):', document.permissions.edit);
 
     // Check if user is the creator (simple string comparison)
     if (userId === creatorId) {
       console.log('✓ User is creator - access granted');
     } else {
-      // Check permissions arrays
-      const hasViewPerm = document.permissions.view.some(p => p.toString() === userId);
-      const hasEditPerm = document.permissions.edit.some(p => p.toString() === userId);
+      // Check permissions arrays - handle both ObjectId and string comparisons
+      const hasViewPerm = (document.permissions.view || []).some(p => {
+        const pId = p.toString ? p.toString() : String(p);
+        // Try multiple comparison methods
+        let matches = false;
+        if (pId === userId) {
+          matches = true;
+        } else if (p.equals && typeof p.equals === 'function') {
+          matches = p.equals(userIdObj);
+        } else if (String(p) === String(userId)) {
+          matches = true;
+        }
+        if (matches) {
+          console.log('✓ Found view permission match:', pId, '===', userId);
+        }
+        return matches;
+      });
+      
+      const hasEditPerm = (document.permissions.edit || []).some(p => {
+        const pId = p.toString ? p.toString() : String(p);
+        // Try multiple comparison methods
+        let matches = false;
+        if (pId === userId) {
+          matches = true;
+        } else if (p.equals && typeof p.equals === 'function') {
+          matches = p.equals(userIdObj);
+        } else if (String(p) === String(userId)) {
+          matches = true;
+        }
+        if (matches) {
+          console.log('✓ Found edit permission match:', pId, '===', userId);
+        }
+        return matches;
+      });
+      
       console.log('Has view permission?', hasViewPerm);
       console.log('Has edit permission?', hasEditPerm);
       
       if (!hasViewPerm && !hasEditPerm) {
-        console.log('✗ Permission denied');
+        console.log('✗ Permission denied - User not in permission arrays');
+        console.log('User ID being checked:', userId);
+        console.log('Available view permission IDs:', viewPerms);
+        console.log('Available edit permission IDs:', editPerms);
         return res.status(403).json({ 
-          message: 'Not authorized to view this document',
+          message: 'Not authorized to view this document. You do not have view or edit permission.',
           debug: {
             userId: userId,
             creatorId: creatorId,
-            isCreator: userId === creatorId
+            isCreator: userId === creatorId,
+            viewPermissions: viewPerms,
+            editPermissions: editPerms
           }
         });
       }
@@ -380,11 +458,12 @@ router.post('/:id/version', protect, upload.single('file'), async (req, res) => 
 });
 
 // @route   PUT /api/documents/:id/permissions
-// @desc    Update document permissions
+// @desc    Update document permissions (by email addresses)
 // @access  Private
 router.put('/:id/permissions', protect, async (req, res) => {
   try {
     const document = await Document.findById(req.params.id);
+    const User = require('../models/User');
 
     if (!document) {
       return res.status(404).json({ message: 'Document not found' });
@@ -395,20 +474,71 @@ router.put('/:id/permissions', protect, async (req, res) => {
       return res.status(403).json({ message: 'Only the document creator can update permissions' });
     }
 
-    const { view, edit } = req.body;
+    const { viewEmails, editEmails } = req.body;
 
-    if (view) {
-      document.permissions.view = view;
+    // Convert email addresses to user IDs
+    const viewUserIds = [];
+    const editUserIds = [];
+
+    if (viewEmails && Array.isArray(viewEmails)) {
+      for (const email of viewEmails) {
+        if (email && email.trim()) {
+          const user = await User.findOne({ email: email.trim().toLowerCase() });
+          if (user) {
+            viewUserIds.push(user._id);
+          } else {
+            return res.status(400).json({ 
+              message: `User with email "${email}" not found`,
+              invalidEmail: email
+            });
+          }
+        }
+      }
     }
-    if (edit) {
-      document.permissions.edit = edit;
+
+    if (editEmails && Array.isArray(editEmails)) {
+      for (const email of editEmails) {
+        if (email && email.trim()) {
+          const user = await User.findOne({ email: email.trim().toLowerCase() });
+          if (user) {
+            editUserIds.push(user._id);
+          } else {
+            return res.status(400).json({ 
+              message: `User with email "${email}" not found`,
+              invalidEmail: email
+            });
+          }
+        }
+      }
     }
+
+    // Update permissions
+    console.log('=== Updating Permissions ===');
+    console.log('Document ID:', req.params.id);
+    console.log('View User IDs to save:', viewUserIds.map(id => id.toString()));
+    console.log('Edit User IDs to save:', editUserIds.map(id => id.toString()));
+    
+    document.permissions.view = viewUserIds;
+    document.permissions.edit = editUserIds;
 
     await document.save();
+    
+    // Verify what was saved
+    const savedDoc = await Document.findById(req.params.id);
+    console.log('Saved view permissions:', savedDoc.permissions.view.map(p => p.toString()));
+    console.log('Saved edit permissions:', savedDoc.permissions.edit.map(p => p.toString()));
+
+    // Populate for response
+    const updatedDoc = await Document.findById(req.params.id)
+      .populate('createdBy', 'name email')
+      .populate('permissions.view', 'name email')
+      .populate('permissions.edit', 'name email')
+      .populate('versions.uploadedBy', 'name email');
 
     res.json({
       success: true,
-      document
+      message: 'Permissions updated successfully',
+      document: updatedDoc
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -461,8 +591,11 @@ router.get('/:id/download/:version', protect, async (req, res) => {
       return res.status(404).json({ message: 'Document not found' });
     }
 
+    // Strict permission check - user must be authenticated and have permission
     if (!hasViewPermission(document, req.user._id)) {
-      return res.status(403).json({ message: 'Not authorized to download this document' });
+      return res.status(403).json({ 
+        message: 'Not authorized to download this document. You do not have view permission.' 
+      });
     }
 
     const versionData = document.versions.find(v => v.version === version);
@@ -471,9 +604,13 @@ router.get('/:id/download/:version', protect, async (req, res) => {
     }
 
     if (!fs.existsSync(versionData.filePath)) {
-      return res.status(404).json({ message: 'File not found' });
+      return res.status(404).json({ message: 'File not found on server' });
     }
 
+    // Set appropriate headers for download
+    res.setHeader('Content-Disposition', `attachment; filename="${versionData.fileName}"`);
+    res.setHeader('Content-Type', versionData.mimeType || 'application/octet-stream');
+    
     res.download(versionData.filePath, versionData.fileName);
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });

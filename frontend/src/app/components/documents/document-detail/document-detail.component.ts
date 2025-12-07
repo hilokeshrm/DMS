@@ -2,7 +2,6 @@ import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { DocumentService, Document } from '../../../services/document.service';
-import { UserService, User } from '../../../services/user.service';
 import { AuthService } from '../../../services/auth.service';
 
 @Component({
@@ -24,9 +23,49 @@ import { AuthService } from '../../../services/auth.service';
           <span>Created: {{ formatDate(document.createdAt) }}</span>
           <span>Updated: {{ formatDate(document.updatedAt) }}</span>
         </div>
+        <div class="owner-info">
+          <strong>Owner:</strong> 
+          <span *ngIf="isObject(document.createdBy)">
+            {{ document.createdBy.name }} ({{ document.createdBy.email }})
+          </span>
+          <span *ngIf="!isObject(document.createdBy)">
+            Unknown
+          </span>
+        </div>
         <p class="description">{{ document.description || 'No description' }}</p>
         <div class="tags" *ngIf="document.tags.length > 0">
           <span class="tag" *ngFor="let tag of document.tags">{{ tag }}</span>
+        </div>
+        
+        <!-- Shared With Section - Visible to all users with access -->
+        <div class="shared-with-section" *ngIf="document && (getViewPermissionUsers().length > 0 || getEditPermissionUsers().length > 0)">
+          <h3>📤 Shared With</h3>
+          <div class="shared-users-list">
+            <div class="shared-user-group" *ngIf="getViewPermissionUsers().length > 0">
+              <strong>View Only Access:</strong>
+              <div class="user-cards">
+                <div class="user-card view-only" *ngFor="let user of getViewPermissionUsers()">
+                  <div class="user-info">
+                    <span class="user-name">{{ user.name || 'Unknown' }}</span>
+                    <span class="user-email">{{ user.email }}</span>
+                  </div>
+                  <span class="permission-badge view-badge">View</span>
+                </div>
+              </div>
+            </div>
+            <div class="shared-user-group" *ngIf="getEditPermissionUsers().length > 0">
+              <strong>Edit Access:</strong>
+              <div class="user-cards">
+                <div class="user-card edit-access" *ngFor="let user of getEditPermissionUsers()">
+                  <div class="user-info">
+                    <span class="user-name">{{ user.name || 'Unknown' }}</span>
+                    <span class="user-email">{{ user.email }}</span>
+                  </div>
+                  <span class="permission-badge edit-badge">Edit</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
         
         <!-- Document Preview - Always show if document exists -->
@@ -167,27 +206,99 @@ import { AuthService } from '../../../services/auth.service';
       </div>
 
       <div class="card" *ngIf="isOwner">
-        <h2>Permissions</h2>
-        <div class="permissions-section">
-          <div class="form-group">
-            <label>View Permissions</label>
-            <select multiple class="form-control" [(ngModel)]="selectedViewUsers" size="5">
-              <option *ngFor="let user of users" [value]="user._id">
-                {{ user.name }} ({{ user.email }})
-              </option>
-            </select>
+        <h2>Document Permissions</h2>
+        <p class="permission-info">
+          <strong>Note:</strong> Only users with registered accounts can be granted permissions. 
+          Add users by their email addresses. Users must be logged in to access shared documents.
+        </p>
+
+        <!-- Current Permissions Display (Owner Only) -->
+        <div class="current-permissions" *ngIf="document && (getViewPermissionUsers().length > 0 || getEditPermissionUsers().length > 0)">
+          <h3>Current Permissions</h3>
+          <div class="permission-list">
+            <div class="permission-group" *ngIf="getViewPermissionUsers().length > 0">
+              <strong>View Only:</strong>
+              <div class="user-tags">
+                <span class="user-tag" *ngFor="let user of getViewPermissionUsers()">
+                  <span class="user-details">{{ user.name || 'Unknown' }} ({{ user.email }})</span>
+                  <button class="remove-btn" (click)="removeViewPermission(user.email)" title="Remove">×</button>
+                </span>
+              </div>
+            </div>
+            <div class="permission-group" *ngIf="getEditPermissionUsers().length > 0">
+              <strong>Edit:</strong>
+              <div class="user-tags">
+                <span class="user-tag" *ngFor="let user of getEditPermissionUsers()">
+                  <span class="user-details">{{ user.name || 'Unknown' }} ({{ user.email }})</span>
+                  <button class="remove-btn" (click)="removeEditPermission(user.email)" title="Remove">×</button>
+                </span>
+              </div>
+            </div>
           </div>
-          <div class="form-group">
-            <label>Edit Permissions</label>
-            <select multiple class="form-control" [(ngModel)]="selectedEditUsers" size="5">
-              <option *ngFor="let user of users" [value]="user._id">
-                {{ user.name }} ({{ user.email }})
-              </option>
-            </select>
+        </div>
+
+        <div class="no-permissions" *ngIf="document && getViewPermissionUsers().length === 0 && getEditPermissionUsers().length === 0">
+          <p>No users have been granted permissions yet. Only you (the owner) can access this document.</p>
+        </div>
+
+        <!-- Add Permissions Form -->
+        <div class="add-permissions">
+          <h3>Add Permissions</h3>
+          <div class="permissions-section">
+            <div class="form-group">
+              <label for="viewEmail">Add View Permission (Email)</label>
+              <div class="input-group">
+                <input
+                  type="email"
+                  id="viewEmail"
+                  name="viewEmail"
+                  [(ngModel)]="newViewEmail"
+                  class="form-control"
+                  placeholder="user@example.com"
+                  (keyup.enter)="addViewPermission()"
+                />
+                <button class="btn btn-primary" (click)="addViewPermission()" [disabled]="!isValidEmail(newViewEmail)">
+                  Add View
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="editEmail">Add Edit Permission (Email)</label>
+              <div class="input-group">
+                <input
+                  type="email"
+                  id="editEmail"
+                  name="editEmail"
+                  [(ngModel)]="newEditEmail"
+                  class="form-control"
+                  placeholder="user@example.com"
+                  (keyup.enter)="addEditPermission()"
+                />
+                <button class="btn btn-primary" (click)="addEditPermission()" [disabled]="!isValidEmail(newEditEmail)">
+                  Add Edit
+                </button>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button class="btn btn-success" (click)="updatePermissions()" [disabled]="updatingPermissions || (viewEmails.length === 0 && editEmails.length === 0)">
+                {{ updatingPermissions ? 'Saving...' : 'Save Permissions' }}
+              </button>
+              <button class="btn btn-secondary" (click)="resetPermissions()" [disabled]="updatingPermissions">
+                Reset
+              </button>
+            </div>
+            <div class="pending-permissions" *ngIf="viewEmails.length > 0 || editEmails.length > 0">
+              <h4>Pending Changes:</h4>
+              <div *ngIf="viewEmails.length > 0">
+                <strong>View:</strong> {{ viewEmails.join(', ') }}
+              </div>
+              <div *ngIf="editEmails.length > 0">
+                <strong>Edit:</strong> {{ editEmails.join(', ') }}
+              </div>
+            </div>
           </div>
-          <button class="btn btn-success" (click)="updatePermissions()" [disabled]="updatingPermissions">
-            {{ updatingPermissions ? 'Updating...' : 'Update Permissions' }}
-          </button>
         </div>
       </div>
 
@@ -278,9 +389,245 @@ import { AuthService } from '../../../services/auth.service';
     }
 
     .permissions-section {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
+      display: flex;
+      flex-direction: column;
       gap: 20px;
+    }
+
+    .permission-info {
+      background: #e7f3ff;
+      padding: 12px;
+      border-radius: 4px;
+      margin-bottom: 20px;
+      font-size: 14px;
+      color: #004085;
+    }
+
+    .current-permissions {
+      margin-bottom: 30px;
+      padding: 15px;
+      background: #f8f9fa;
+      border-radius: 4px;
+    }
+
+    .current-permissions h3 {
+      margin-bottom: 15px;
+      font-size: 16px;
+      color: #333;
+    }
+
+    .permission-list {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .permission-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .permission-group strong {
+      color: #495057;
+      font-size: 14px;
+    }
+
+    .owner-info {
+      margin: 15px 0;
+      padding: 10px;
+      background: #e7f3ff;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+
+    .shared-with-section {
+      margin-top: 25px;
+      padding: 20px;
+      background: #f0f8ff;
+      border: 1px solid #007bff;
+      border-radius: 8px;
+    }
+
+    .shared-with-section h3 {
+      margin-bottom: 15px;
+      color: #007bff;
+      font-size: 18px;
+    }
+
+    .shared-users-list {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .shared-user-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .shared-user-group strong {
+      color: #495057;
+      font-size: 14px;
+    }
+
+    .user-cards {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .user-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: white;
+      padding: 12px 15px;
+      border-radius: 6px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      min-width: 200px;
+      border-left: 4px solid;
+    }
+
+    .user-card.view-only {
+      border-left-color: #17a2b8;
+    }
+
+    .user-card.edit-access {
+      border-left-color: #28a745;
+    }
+
+    .user-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .user-name {
+      font-weight: 600;
+      color: #333;
+      font-size: 14px;
+    }
+
+    .user-email {
+      font-size: 12px;
+      color: #666;
+    }
+
+    .permission-badge {
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .view-badge {
+      background: #17a2b8;
+      color: white;
+    }
+
+    .edit-badge {
+      background: #28a745;
+      color: white;
+    }
+
+    .email-tags, .user-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .email-tag, .user-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #007bff;
+      color: white;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 13px;
+    }
+
+    .user-tag .user-details {
+      display: flex;
+      align-items: center;
+    }
+
+    .remove-btn {
+      background: rgba(255, 255, 255, 0.3);
+      border: none;
+      color: white;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s;
+    }
+
+    .remove-btn:hover {
+      background: rgba(255, 255, 255, 0.5);
+    }
+
+    .no-permissions {
+      padding: 15px;
+      background: #fff3cd;
+      border: 1px solid #ffc107;
+      border-radius: 4px;
+      margin-bottom: 20px;
+      color: #856404;
+    }
+
+    .add-permissions {
+      margin-top: 20px;
+    }
+
+    .add-permissions h3 {
+      margin-bottom: 15px;
+      font-size: 16px;
+      color: #333;
+    }
+
+    .input-group {
+      display: flex;
+      gap: 10px;
+    }
+
+    .input-group .form-control {
+      flex: 1;
+    }
+
+    .form-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .pending-permissions {
+      margin-top: 15px;
+      padding: 12px;
+      background: #fff3cd;
+      border: 1px solid #ffc107;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+
+    .pending-permissions h4 {
+      margin-bottom: 8px;
+      color: #856404;
+      font-size: 14px;
+    }
+
+    .pending-permissions div {
+      margin: 5px 0;
+      color: #856404;
     }
 
     .document-preview {
@@ -378,9 +725,10 @@ import { AuthService } from '../../../services/auth.service';
 })
 export class DocumentDetailComponent implements OnInit {
   document: Document | null = null;
-  users: User[] = [];
-  selectedViewUsers: string[] = [];
-  selectedEditUsers: string[] = [];
+  viewEmails: string[] = [];
+  editEmails: string[] = [];
+  newViewEmail = '';
+  newEditEmail = '';
   versionFile: File | null = null;
   changeDescription = '';
   loading = false;
@@ -395,7 +743,6 @@ export class DocumentDetailComponent implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private documentService: DocumentService,
-    private userService: UserService,
     private authService: AuthService,
     private sanitizer: DomSanitizer
   ) {}
@@ -405,7 +752,6 @@ export class DocumentDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.loadDocument(id);
-      this.loadUsers();
     }
   }
 
@@ -416,12 +762,9 @@ export class DocumentDetailComponent implements OnInit {
       next: (response) => {
         this.document = response.document;
         this.currentVersion = this.getCurrentVersion();
-        this.selectedViewUsers = this.document.permissions.view.map((p: any) => 
-          typeof p === 'object' ? p._id : p
-        );
-        this.selectedEditUsers = this.document.permissions.edit.map((p: any) => 
-          typeof p === 'object' ? p._id : p
-        );
+        // Extract email addresses from permissions
+        this.viewEmails = this.getViewPermissionEmails();
+        this.editEmails = this.getEditPermissionEmails();
         this.loadingDocument = false;
         console.log('Document loaded:', this.document);
         console.log('Current version:', this.currentVersion);
@@ -448,15 +791,100 @@ export class DocumentDetailComponent implements OnInit {
     });
   }
 
-  loadUsers() {
-    this.userService.getUsers().subscribe({
-      next: (response) => {
-        this.users = response.users.filter((u: User) => u._id !== this.currentUser?.id);
-      },
-      error: (err) => {
-        console.error('Error loading users:', err);
+
+  getViewPermissionEmails(): string[] {
+    if (!this.document || !this.document.permissions.view) return [];
+    return this.document.permissions.view.map((p: any) => {
+      if (typeof p === 'object' && p.email) {
+        return p.email;
       }
-    });
+      return '';
+    }).filter((email: string) => email !== '');
+  }
+
+  getEditPermissionEmails(): string[] {
+    if (!this.document || !this.document.permissions.edit) return [];
+    return this.document.permissions.edit.map((p: any) => {
+      if (typeof p === 'object' && p.email) {
+        return p.email;
+      }
+      return '';
+    }).filter((email: string) => email !== '');
+  }
+
+  getViewPermissionUsers(): any[] {
+    if (!this.document || !this.document.permissions.view) return [];
+    return this.document.permissions.view
+      .filter((p: any) => typeof p === 'object' && p.email)
+      .map((p: any) => ({
+        name: p.name || 'Unknown',
+        email: p.email
+      }));
+  }
+
+  getEditPermissionUsers(): any[] {
+    if (!this.document || !this.document.permissions.edit) return [];
+    return this.document.permissions.edit
+      .filter((p: any) => typeof p === 'object' && p.email)
+      .map((p: any) => ({
+        name: p.name || 'Unknown',
+        email: p.email
+      }));
+  }
+
+  isValidEmail(email: string): boolean {
+    if (!email || !email.trim()) return false;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(email.trim());
+  }
+
+  addViewPermission() {
+    if (this.isValidEmail(this.newViewEmail)) {
+      const email = this.newViewEmail.trim().toLowerCase();
+      if (!this.viewEmails.includes(email) && !this.editEmails.includes(email)) {
+        this.viewEmails.push(email);
+        this.newViewEmail = '';
+        this.error = '';
+      } else {
+        this.error = 'This email already has permissions';
+      }
+    } else {
+      this.error = 'Please enter a valid email address';
+    }
+  }
+
+  addEditPermission() {
+    if (this.isValidEmail(this.newEditEmail)) {
+      const email = this.newEditEmail.trim().toLowerCase();
+      if (!this.editEmails.includes(email)) {
+        // Remove from view if exists (edit includes view)
+        this.viewEmails = this.viewEmails.filter(e => e !== email);
+        this.editEmails.push(email);
+        this.newEditEmail = '';
+        this.error = '';
+      } else {
+        this.error = 'This email already has edit permission';
+      }
+    } else {
+      this.error = 'Please enter a valid email address';
+    }
+  }
+
+  removeViewPermission(email: string) {
+    this.viewEmails = this.viewEmails.filter(e => e !== email);
+  }
+
+  removeEditPermission(email: string) {
+    this.editEmails = this.editEmails.filter(e => e !== email);
+  }
+
+  resetPermissions() {
+    // Reset to current saved permissions
+    this.viewEmails = [...this.getViewPermissionEmails()];
+    this.editEmails = [...this.getEditPermissionEmails()];
+    this.newViewEmail = '';
+    this.newEditEmail = '';
+    this.error = '';
   }
 
   get isOwner(): boolean {
@@ -516,16 +944,21 @@ export class DocumentDetailComponent implements OnInit {
 
     this.documentService.updatePermissions(
       this.document._id,
-      this.selectedViewUsers,
-      this.selectedEditUsers
+      this.viewEmails,
+      this.editEmails
     ).subscribe({
       next: () => {
         this.success = 'Permissions updated successfully!';
+        this.newViewEmail = '';
+        this.newEditEmail = '';
         this.loadDocument(this.document!._id);
         this.updatingPermissions = false;
       },
       error: (err) => {
         this.error = err.error?.message || 'Failed to update permissions';
+        if (err.error?.invalidEmail) {
+          this.error = `User with email "${err.error.invalidEmail}" not found. Please ensure the user is registered.`;
+        }
         this.updatingPermissions = false;
       }
     });
@@ -573,6 +1006,10 @@ export class DocumentDetailComponent implements OnInit {
       return uploader.name;
     }
     return 'Unknown';
+  }
+
+  isObject(value: any): boolean {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
   }
 
   getCurrentVersion() {

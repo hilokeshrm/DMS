@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { DocumentService, Document } from '../../../services/document.service';
+import { AuthService } from '../../../services/auth.service';
 
 @Component({
   selector: 'app-document-list',
@@ -37,15 +38,31 @@ import { DocumentService, Document } from '../../../services/document.service';
       </div>
 
       <div class="documents-grid" *ngIf="!loading && !error && documents.length > 0">
-        <div class="document-card" *ngFor="let doc of documents" (click)="viewDocument(doc._id)">
+        <div class="document-card" *ngFor="let doc of documents" (click)="viewDocument(doc._id)" [class.shared-doc]="isSharedDocument(doc)">
           <div class="doc-header">
             <h3>{{ doc.title }}</h3>
-            <span class="version-badge">v{{ doc.currentVersion }}</span>
+            <div class="header-badges">
+              <span class="version-badge">v{{ doc.currentVersion }}</span>
+              <span class="ownership-badge" *ngIf="isSharedDocument(doc)">Shared</span>
+              <span class="ownership-badge owner" *ngIf="!isSharedDocument(doc)">My Document</span>
+            </div>
           </div>
           <p class="doc-description">{{ doc.description || 'No description' }}</p>
           <div class="doc-info">
+            <span class="info-item">
+              <strong>Owner:</strong> 
+              <span *ngIf="isObject(doc.createdBy)">
+                {{ doc.createdBy.name }}
+              </span>
+              <span *ngIf="!isObject(doc.createdBy)">
+                Unknown
+              </span>
+            </span>
             <span class="info-item">Category: {{ doc.category }}</span>
             <span class="info-item">Created: {{ formatDate(doc.createdAt) }}</span>
+            <span class="info-item shared-info" *ngIf="isSharedDocument(doc) && (getSharedUsersCount(doc) > 0)">
+              <strong>Shared with {{ getSharedUsersCount(doc) }} user(s)</strong>
+            </span>
           </div>
           <div class="tags" *ngIf="doc.tags && doc.tags.length > 0">
             <span class="tag" *ngFor="let tag of doc.tags">{{ tag }}</span>
@@ -116,6 +133,12 @@ import { DocumentService, Document } from '../../../services/document.service';
       flex: 1;
     }
 
+    .header-badges {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
     .version-badge {
       background: #007bff;
       color: white;
@@ -123,6 +146,29 @@ import { DocumentService, Document } from '../../../services/document.service';
       border-radius: 4px;
       font-size: 12px;
       font-weight: bold;
+    }
+
+    .ownership-badge {
+      background: #6c757d;
+      color: white;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .ownership-badge.owner {
+      background: #28a745;
+    }
+
+    .document-card.shared-doc {
+      border-left: 4px solid #17a2b8;
+    }
+
+    .shared-info {
+      color: #17a2b8;
+      font-weight: 500;
     }
 
     .doc-description {
@@ -199,7 +245,8 @@ export class DocumentListComponent implements OnInit {
 
   constructor(
     private documentService: DocumentService,
-    private router: Router
+    private router: Router,
+    private authService: AuthService
   ) {}
 
   ngOnInit() {
@@ -259,6 +306,41 @@ export class DocumentListComponent implements OnInit {
 
   formatDate(date: string): string {
     return new Date(date).toLocaleDateString();
+  }
+
+  isSharedDocument(doc: Document): boolean {
+    const currentUser = this.authService.getCurrentUser();
+    if (!currentUser) return false;
+    
+    const userId = currentUser.id;
+    const createdById = typeof doc.createdBy === 'object' ? doc.createdBy._id : doc.createdBy;
+    
+    // If user is the owner, it's not shared with them
+    if (createdById === userId) return false;
+    
+    // Check if user has view or edit permission
+    const hasView = doc.permissions.view.some((p: any) => {
+      const pId = typeof p === 'object' ? p._id : p;
+      return pId === userId;
+    });
+    const hasEdit = doc.permissions.edit.some((p: any) => {
+      const pId = typeof p === 'object' ? p._id : p;
+      return pId === userId;
+    });
+    
+    return hasView || hasEdit;
+  }
+
+  getSharedUsersCount(doc: Document): number {
+    if (!doc.permissions) return 0;
+    const viewCount = doc.permissions.view ? doc.permissions.view.length : 0;
+    const editCount = doc.permissions.edit ? doc.permissions.edit.length : 0;
+    // Remove duplicates (edit users might also be in view)
+    return Math.max(viewCount, editCount);
+  }
+
+  isObject(value: any): boolean {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
   }
 }
 
