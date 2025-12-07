@@ -1,0 +1,25 @@
+{
+  "name": "document-management-system",
+  "version": "1.0.0",
+  "description": "Full-stack Document Management System with MEAN stack",
+  "scripts": {
+    "install-backend": "cd backend && npm install",
+    "install-frontend": "cd frontend && npm install",
+    "install-all": "npm run install-backend && npm run install-frontend",
+    "start-backend": "cd backend && npm start",
+    "start-frontend": "cd frontend && npm start",
+    "dev-backend": "cd backend && npm run dev"
+  },
+  "keywords": [
+    "dms",
+    "document-management",
+    "mean-stack",
+    "mongodb",
+    "express",
+    "angular",
+    "nodejs"
+  ],
+  "author": "",
+  "license": "ISC"
+}
+
