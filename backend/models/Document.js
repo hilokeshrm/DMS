@@ -61,16 +61,10 @@ const documentSchema = new mongoose.Schema({
     default: 1
   },
   versions: [documentVersionSchema],
-  permissions: {
-    view: [{
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User'
-    }],
-    edit: [{
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User'
-    }]
-  },
+  sharedWith: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  }],
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

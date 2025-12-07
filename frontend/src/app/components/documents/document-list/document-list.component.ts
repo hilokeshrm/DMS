@@ -318,25 +318,19 @@ export class DocumentListComponent implements OnInit {
     // If user is the owner, it's not shared with them
     if (createdById === userId) return false;
     
-    // Check if user has view or edit permission
-    const hasView = doc.permissions.view.some((p: any) => {
-      const pId = typeof p === 'object' ? p._id : p;
-      return pId === userId;
-    });
-    const hasEdit = doc.permissions.edit.some((p: any) => {
+    // Check if user is in sharedWith array
+    const sharedUsers = doc.sharedWith || [];
+    const isShared = sharedUsers.some((p: any) => {
       const pId = typeof p === 'object' ? p._id : p;
       return pId === userId;
     });
     
-    return hasView || hasEdit;
+    return isShared;
   }
 
   getSharedUsersCount(doc: Document): number {
-    if (!doc.permissions) return 0;
-    const viewCount = doc.permissions.view ? doc.permissions.view.length : 0;
-    const editCount = doc.permissions.edit ? doc.permissions.edit.length : 0;
-    // Remove duplicates (edit users might also be in view)
-    return Math.max(viewCount, editCount);
+    if (!doc.sharedWith) return 0;
+    return doc.sharedWith.length;
   }
 
   isObject(value: any): boolean {

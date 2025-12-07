@@ -38,31 +38,16 @@ import { AuthService } from '../../../services/auth.service';
         </div>
         
         <!-- Shared With Section - Visible to all users with access -->
-        <div class="shared-with-section" *ngIf="document && (getViewPermissionUsers().length > 0 || getEditPermissionUsers().length > 0)">
+        <div class="shared-with-section" *ngIf="document && getSharedUsers().length > 0">
           <h3>📤 Shared With</h3>
           <div class="shared-users-list">
-            <div class="shared-user-group" *ngIf="getViewPermissionUsers().length > 0">
-              <strong>View Only Access:</strong>
-              <div class="user-cards">
-                <div class="user-card view-only" *ngFor="let user of getViewPermissionUsers()">
-                  <div class="user-info">
-                    <span class="user-name">{{ user.name || 'Unknown' }}</span>
-                    <span class="user-email">{{ user.email }}</span>
-                  </div>
-                  <span class="permission-badge view-badge">View</span>
+            <div class="user-cards">
+              <div class="user-card" *ngFor="let user of getSharedUsers()">
+                <div class="user-info">
+                  <span class="user-name">{{ user.name || 'Unknown' }}</span>
+                  <span class="user-email">{{ user.email }}</span>
                 </div>
-              </div>
-            </div>
-            <div class="shared-user-group" *ngIf="getEditPermissionUsers().length > 0">
-              <strong>Edit Access:</strong>
-              <div class="user-cards">
-                <div class="user-card edit-access" *ngFor="let user of getEditPermissionUsers()">
-                  <div class="user-info">
-                    <span class="user-name">{{ user.name || 'Unknown' }}</span>
-                    <span class="user-email">{{ user.email }}</span>
-                  </div>
-                  <span class="permission-badge edit-badge">Edit</span>
-                </div>
+                <span class="permission-badge">Shared</span>
               </div>
             </div>
           </div>
@@ -206,96 +191,61 @@ import { AuthService } from '../../../services/auth.service';
       </div>
 
       <div class="card" *ngIf="isOwner">
-        <h2>Document Permissions</h2>
+        <h2>Share Document</h2>
         <p class="permission-info">
-          <strong>Note:</strong> Only users with registered accounts can be granted permissions. 
-          Add users by their email addresses. Users must be logged in to access shared documents.
+          <strong>Note:</strong> Only users with registered accounts can be shared with. 
+          Add users by their email addresses. Shared users will be able to view and download this document.
         </p>
 
-        <!-- Current Permissions Display (Owner Only) -->
-        <div class="current-permissions" *ngIf="document && (getViewPermissionUsers().length > 0 || getEditPermissionUsers().length > 0)">
-          <h3>Current Permissions</h3>
-          <div class="permission-list">
-            <div class="permission-group" *ngIf="getViewPermissionUsers().length > 0">
-              <strong>View Only:</strong>
-              <div class="user-tags">
-                <span class="user-tag" *ngFor="let user of getViewPermissionUsers()">
-                  <span class="user-details">{{ user.name || 'Unknown' }} ({{ user.email }})</span>
-                  <button class="remove-btn" (click)="removeViewPermission(user.email)" title="Remove">×</button>
-                </span>
-              </div>
-            </div>
-            <div class="permission-group" *ngIf="getEditPermissionUsers().length > 0">
-              <strong>Edit:</strong>
-              <div class="user-tags">
-                <span class="user-tag" *ngFor="let user of getEditPermissionUsers()">
-                  <span class="user-details">{{ user.name || 'Unknown' }} ({{ user.email }})</span>
-                  <button class="remove-btn" (click)="removeEditPermission(user.email)" title="Remove">×</button>
-                </span>
-              </div>
-            </div>
+        <!-- Current Shared Users Display (Owner Only) -->
+        <div class="current-permissions" *ngIf="document && getSharedUsers().length > 0">
+          <h3>Currently Shared With</h3>
+          <div class="user-tags">
+            <span class="user-tag" *ngFor="let user of getSharedUsers()">
+              <span class="user-details">{{ user.name || 'Unknown' }} ({{ user.email }})</span>
+              <button class="remove-btn" (click)="removeSharedUser(user.email)" title="Remove">×</button>
+            </span>
           </div>
         </div>
 
-        <div class="no-permissions" *ngIf="document && getViewPermissionUsers().length === 0 && getEditPermissionUsers().length === 0">
-          <p>No users have been granted permissions yet. Only you (the owner) can access this document.</p>
+        <div class="no-permissions" *ngIf="document && getSharedUsers().length === 0">
+          <p>This document is not shared with anyone yet. Only you (the owner) can access it.</p>
         </div>
 
-        <!-- Add Permissions Form -->
+        <!-- Add Share Form -->
         <div class="add-permissions">
-          <h3>Add Permissions</h3>
+          <h3>Share With</h3>
           <div class="permissions-section">
             <div class="form-group">
-              <label for="viewEmail">Add View Permission (Email)</label>
+              <label for="shareEmail">Add User Email</label>
               <div class="input-group">
                 <input
                   type="email"
-                  id="viewEmail"
-                  name="viewEmail"
-                  [(ngModel)]="newViewEmail"
+                  id="shareEmail"
+                  name="shareEmail"
+                  [(ngModel)]="newShareEmail"
                   class="form-control"
                   placeholder="user@example.com"
-                  (keyup.enter)="addViewPermission()"
+                  (keyup.enter)="addShareEmail()"
                 />
-                <button class="btn btn-primary" (click)="addViewPermission()" [disabled]="!isValidEmail(newViewEmail)">
-                  Add View
-                </button>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label for="editEmail">Add Edit Permission (Email)</label>
-              <div class="input-group">
-                <input
-                  type="email"
-                  id="editEmail"
-                  name="editEmail"
-                  [(ngModel)]="newEditEmail"
-                  class="form-control"
-                  placeholder="user@example.com"
-                  (keyup.enter)="addEditPermission()"
-                />
-                <button class="btn btn-primary" (click)="addEditPermission()" [disabled]="!isValidEmail(newEditEmail)">
-                  Add Edit
+                <button class="btn btn-primary" (click)="addShareEmail()" [disabled]="!isValidEmail(newShareEmail)">
+                  Add
                 </button>
               </div>
             </div>
 
             <div class="form-actions">
-              <button class="btn btn-success" (click)="updatePermissions()" [disabled]="updatingPermissions || (viewEmails.length === 0 && editEmails.length === 0)">
-                {{ updatingPermissions ? 'Saving...' : 'Save Permissions' }}
+              <button class="btn btn-success" (click)="updateShare()" [disabled]="updatingPermissions || sharedEmails.length === 0">
+                {{ updatingPermissions ? 'Saving...' : 'Save Sharing' }}
               </button>
-              <button class="btn btn-secondary" (click)="resetPermissions()" [disabled]="updatingPermissions">
+              <button class="btn btn-secondary" (click)="resetShare()" [disabled]="updatingPermissions">
                 Reset
               </button>
             </div>
-            <div class="pending-permissions" *ngIf="viewEmails.length > 0 || editEmails.length > 0">
+            <div class="pending-permissions" *ngIf="sharedEmails.length > 0">
               <h4>Pending Changes:</h4>
-              <div *ngIf="viewEmails.length > 0">
-                <strong>View:</strong> {{ viewEmails.join(', ') }}
-              </div>
-              <div *ngIf="editEmails.length > 0">
-                <strong>Edit:</strong> {{ editEmails.join(', ') }}
+              <div>
+                <strong>Will share with:</strong> {{ sharedEmails.join(', ') }}
               </div>
             </div>
           </div>
@@ -725,10 +675,8 @@ import { AuthService } from '../../../services/auth.service';
 })
 export class DocumentDetailComponent implements OnInit {
   document: Document | null = null;
-  viewEmails: string[] = [];
-  editEmails: string[] = [];
-  newViewEmail = '';
-  newEditEmail = '';
+  sharedEmails: string[] = [];
+  newShareEmail = '';
   versionFile: File | null = null;
   changeDescription = '';
   loading = false;
@@ -762,9 +710,8 @@ export class DocumentDetailComponent implements OnInit {
       next: (response) => {
         this.document = response.document;
         this.currentVersion = this.getCurrentVersion();
-        // Extract email addresses from permissions
-        this.viewEmails = this.getViewPermissionEmails();
-        this.editEmails = this.getEditPermissionEmails();
+        // Extract email addresses from sharedWith
+        this.sharedEmails = this.getSharedEmails();
         this.loadingDocument = false;
         console.log('Document loaded:', this.document);
         console.log('Current version:', this.currentVersion);
@@ -792,9 +739,9 @@ export class DocumentDetailComponent implements OnInit {
   }
 
 
-  getViewPermissionEmails(): string[] {
-    if (!this.document || !this.document.permissions.view) return [];
-    return this.document.permissions.view.map((p: any) => {
+  getSharedEmails(): string[] {
+    if (!this.document || !this.document.sharedWith) return [];
+    return this.document.sharedWith.map((p: any) => {
       if (typeof p === 'object' && p.email) {
         return p.email;
       }
@@ -802,29 +749,9 @@ export class DocumentDetailComponent implements OnInit {
     }).filter((email: string) => email !== '');
   }
 
-  getEditPermissionEmails(): string[] {
-    if (!this.document || !this.document.permissions.edit) return [];
-    return this.document.permissions.edit.map((p: any) => {
-      if (typeof p === 'object' && p.email) {
-        return p.email;
-      }
-      return '';
-    }).filter((email: string) => email !== '');
-  }
-
-  getViewPermissionUsers(): any[] {
-    if (!this.document || !this.document.permissions.view) return [];
-    return this.document.permissions.view
-      .filter((p: any) => typeof p === 'object' && p.email)
-      .map((p: any) => ({
-        name: p.name || 'Unknown',
-        email: p.email
-      }));
-  }
-
-  getEditPermissionUsers(): any[] {
-    if (!this.document || !this.document.permissions.edit) return [];
-    return this.document.permissions.edit
+  getSharedUsers(): any[] {
+    if (!this.document || !this.document.sharedWith) return [];
+    return this.document.sharedWith
       .filter((p: any) => typeof p === 'object' && p.email)
       .map((p: any) => ({
         name: p.name || 'Unknown',
@@ -838,52 +765,29 @@ export class DocumentDetailComponent implements OnInit {
     return emailRegex.test(email.trim());
   }
 
-  addViewPermission() {
-    if (this.isValidEmail(this.newViewEmail)) {
-      const email = this.newViewEmail.trim().toLowerCase();
-      if (!this.viewEmails.includes(email) && !this.editEmails.includes(email)) {
-        this.viewEmails.push(email);
-        this.newViewEmail = '';
+  addShareEmail() {
+    if (this.isValidEmail(this.newShareEmail)) {
+      const email = this.newShareEmail.trim().toLowerCase();
+      if (!this.sharedEmails.includes(email)) {
+        this.sharedEmails.push(email);
+        this.newShareEmail = '';
         this.error = '';
       } else {
-        this.error = 'This email already has permissions';
+        this.error = 'This email is already in the share list';
       }
     } else {
       this.error = 'Please enter a valid email address';
     }
   }
 
-  addEditPermission() {
-    if (this.isValidEmail(this.newEditEmail)) {
-      const email = this.newEditEmail.trim().toLowerCase();
-      if (!this.editEmails.includes(email)) {
-        // Remove from view if exists (edit includes view)
-        this.viewEmails = this.viewEmails.filter(e => e !== email);
-        this.editEmails.push(email);
-        this.newEditEmail = '';
-        this.error = '';
-      } else {
-        this.error = 'This email already has edit permission';
-      }
-    } else {
-      this.error = 'Please enter a valid email address';
-    }
+  removeSharedUser(email: string) {
+    this.sharedEmails = this.sharedEmails.filter(e => e !== email);
   }
 
-  removeViewPermission(email: string) {
-    this.viewEmails = this.viewEmails.filter(e => e !== email);
-  }
-
-  removeEditPermission(email: string) {
-    this.editEmails = this.editEmails.filter(e => e !== email);
-  }
-
-  resetPermissions() {
-    // Reset to current saved permissions
-    this.viewEmails = [...this.getViewPermissionEmails()];
-    this.editEmails = [...this.getEditPermissionEmails()];
-    this.newViewEmail = '';
-    this.newEditEmail = '';
+  resetShare() {
+    // Reset to current saved shared users
+    this.sharedEmails = [...this.getSharedEmails()];
+    this.newShareEmail = '';
     this.error = '';
   }
 
@@ -896,13 +800,8 @@ export class DocumentDetailComponent implements OnInit {
   }
 
   get canEdit(): boolean {
-    if (!this.document || !this.currentUser) return false;
-    if (this.isOwner) return true;
-    const userId = this.currentUser.id;
-    return this.document.permissions.edit.some((p: any) => {
-      const pId = typeof p === 'object' ? p._id : p;
-      return pId === userId;
-    });
+    // Only owner can edit
+    return this.isOwner;
   }
 
   onVersionFileSelected(event: any) {
@@ -935,27 +834,25 @@ export class DocumentDetailComponent implements OnInit {
     });
   }
 
-  updatePermissions() {
+  updateShare() {
     if (!this.document) return;
 
     this.updatingPermissions = true;
     this.error = '';
     this.success = '';
 
-    this.documentService.updatePermissions(
+    this.documentService.shareDocument(
       this.document._id,
-      this.viewEmails,
-      this.editEmails
+      this.sharedEmails
     ).subscribe({
       next: () => {
-        this.success = 'Permissions updated successfully!';
-        this.newViewEmail = '';
-        this.newEditEmail = '';
+        this.success = 'Document shared successfully!';
+        this.newShareEmail = '';
         this.loadDocument(this.document!._id);
         this.updatingPermissions = false;
       },
       error: (err) => {
-        this.error = err.error?.message || 'Failed to update permissions';
+        this.error = err.error?.message || 'Failed to share document';
         if (err.error?.invalidEmail) {
           this.error = `User with email "${err.error.invalidEmail}" not found. Please ensure the user is registered.`;
         }

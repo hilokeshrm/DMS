@@ -264,9 +264,8 @@ export class DashboardComponent implements OnInit {
         // Get shared documents
         this.sharedDocumentsList = response.documents.filter(doc => {
           const isShared = this.isSharedDocument(doc);
-          console.log('Document:', doc.title, 'isShared:', isShared, 'permissions:', {
-            view: doc.permissions?.view,
-            edit: doc.permissions?.edit,
+          console.log('Document:', doc.title, 'isShared:', isShared, 'sharedWith:', {
+            sharedWith: doc.sharedWith,
             createdBy: doc.createdBy
           });
           return isShared;
@@ -304,42 +303,31 @@ export class DashboardComponent implements OnInit {
       return false;
     }
     
-    // Check if user has view or edit permission
-    const viewPerms = doc.permissions?.view || [];
-    const editPerms = doc.permissions?.edit || [];
+    // Check if user is in sharedWith array
+    const sharedUsers = doc.sharedWith || [];
     
-    console.log('Permission arrays:', {
-      viewPerms: viewPerms,
-      editPerms: editPerms
+    console.log('Shared users array:', {
+      sharedUsers: sharedUsers
     });
     
-    const hasView = viewPerms.some((p: any) => {
+    const isShared = sharedUsers.some((p: any) => {
       const pId = this.isObject(p) ? p._id : p;
       const matches = pId === userId || String(pId) === String(userId);
-      if (matches) console.log('Found view permission match:', pId, '===', userId);
+      if (matches) console.log('Found shared user match:', pId, '===', userId);
       return matches;
     });
     
-    const hasEdit = editPerms.some((p: any) => {
-      const pId = this.isObject(p) ? p._id : p;
-      const matches = pId === userId || String(pId) === String(userId);
-      if (matches) console.log('Found edit permission match:', pId, '===', userId);
-      return matches;
-    });
-    
-    const result = hasView || hasEdit;
-    console.log('isSharedDocument result:', result, 'hasView:', hasView, 'hasEdit:', hasEdit);
-    return result;
+    console.log('isSharedDocument result:', isShared);
+    return isShared;
   }
 
   hasEditPermission(doc: Document): boolean {
+    // Only owner can edit - shared users can only view
     const userId = this.currentUser?.id;
-    if (!userId || !doc.permissions || !doc.permissions.edit) return false;
+    if (!userId) return false;
     
-    return doc.permissions.edit.some((p: any) => {
-      const pId = this.isObject(p) ? p._id : p;
-      return pId === userId;
-    });
+    const createdById = this.isObject(doc.createdBy) ? doc.createdBy._id : doc.createdBy;
+    return createdById === userId;
   }
 
   isObject(value: any): boolean {

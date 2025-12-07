@@ -119,18 +119,8 @@ app.get('/uploads/:filename', protectFile, async (req, res) => {
       return res.sendFile(filePath);
     }
     
-    // User is not owner - check view/edit permissions
-    const hasView = (document.permissions.view || []).some(p => {
-      const pId = p.toString ? p.toString() : String(p);
-      // Try multiple comparison methods for robustness
-      if (pId === userId) return true;
-      if (p.equals && typeof p.equals === 'function') {
-        return p.equals(userIdObj);
-      }
-      return String(p) === String(userId);
-    });
-    
-    const hasEdit = (document.permissions.edit || []).some(p => {
+    // User is not owner - check if document is shared with them
+    const isShared = (document.sharedWith || []).some(p => {
       const pId = p.toString ? p.toString() : String(p);
       // Try multiple comparison methods for robustness
       if (pId === userId) return true;
@@ -141,13 +131,11 @@ app.get('/uploads/:filename', protectFile, async (req, res) => {
     });
     
     console.log('Permission check:', {
-      hasView,
-      hasEdit,
-      viewPermissions: document.permissions.view?.map(p => p.toString()),
-      editPermissions: document.permissions.edit?.map(p => p.toString())
+      isShared,
+      sharedUsers: document.sharedWith?.map(p => p.toString())
     });
     
-    if (!hasView && !hasEdit) {
+    if (!isShared) {
       return res.status(403).json({ 
         message: 'Not authorized to access this file. You do not have permission. Please contact the document owner to grant you access.' 
       });

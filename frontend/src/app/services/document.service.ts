@@ -21,10 +21,7 @@ export interface Document {
   category: string;
   currentVersion: number;
   versions: DocumentVersion[];
-  permissions: {
-    view: any[];
-    edit: any[];
-  };
+  sharedWith: any[];
   createdBy: any;
   createdAt: string;
   updatedAt: string;
@@ -80,10 +77,9 @@ export class DocumentService {
     return this.http.post(`${this.apiUrl}/documents/${id}/version`, formData);
   }
 
-  updatePermissions(id: string, viewEmails: string[], editEmails: string[]): Observable<any> {
-    return this.http.put(`${this.apiUrl}/documents/${id}/permissions`, { 
-      viewEmails, 
-      editEmails 
+  shareDocument(id: string, sharedEmails: string[]): Observable<any> {
+    return this.http.put(`${this.apiUrl}/documents/${id}/share`, { 
+      sharedEmails 
     });
   }
 
