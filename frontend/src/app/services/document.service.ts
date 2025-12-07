@@ -91,8 +91,10 @@ export class DocumentService {
     return this.http.delete(`${this.apiUrl}/documents/${id}`);
   }
 
-  downloadDocument(id: string, version: number): void {
-    window.open(`${this.apiUrl}/documents/${id}/download/${version}`, '_blank');
+  downloadDocument(id: string, version: number): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/documents/${id}/download/${version}`, {
+      responseType: 'blob'
+    });
   }
 }
 

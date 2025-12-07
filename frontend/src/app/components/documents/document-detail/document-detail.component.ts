@@ -982,7 +982,39 @@ export class DocumentDetailComponent implements OnInit {
 
   downloadVersion(version: number) {
     if (!this.document) return;
-    this.documentService.downloadDocument(this.document._id, version);
+    
+    // Find the version data to get the filename
+    const versionData = this.document.versions.find(v => v.version === version);
+    if (!versionData) {
+      this.error = 'Version not found';
+      return;
+    }
+
+    this.loading = true;
+    this.error = '';
+    
+    this.documentService.downloadDocument(this.document._id, version).subscribe({
+      next: (blob: Blob) => {
+        // Create a blob URL and trigger download
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = versionData.fileName;
+        document.body.appendChild(link);
+        link.click();
+        
+        // Clean up
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+        this.loading = false;
+        this.success = 'File downloaded successfully';
+      },
+      error: (err) => {
+        this.loading = false;
+        this.error = err.error?.message || 'Failed to download file';
+        console.error('Download error:', err);
+      }
+    });
   }
 
   goBack() {
@@ -1094,13 +1126,22 @@ export class DocumentDetailComponent implements OnInit {
     // Clean up filename (remove any path remnants)
     filename = filename.trim();
     
+    // Get token for authentication (needed for images/iframes which can't send headers)
+    const token = this.authService.getToken();
+    if (!token) {
+      console.error('No authentication token found! User may need to log in again.');
+    }
+    const tokenParam = token ? `?token=${encodeURIComponent(token)}` : '';
+    
     // Return the URL to access the file from the backend
-    const url = `http://localhost:3000/uploads/${encodeURIComponent(filename)}`;
-    console.log('Generated file URL:', url);
+    const url = `http://localhost:3000/uploads/${encodeURIComponent(filename)}${tokenParam}`;
+    console.log('Generated file URL:', url.substring(0, 100) + '...'); // Log partial URL for security
     return url;
   }
 
   getPdfUrl(version: any): SafeResourceUrl {
+    // getFileUrl already includes the token query parameter
+    // Add PDF viewer hash fragment at the end (hash fragments don't interfere with query params)
     const url = this.getFileUrl(version) + '#view=FitH';
     return this.sanitizer.bypassSecurityTrustResourceUrl(url);
   }
